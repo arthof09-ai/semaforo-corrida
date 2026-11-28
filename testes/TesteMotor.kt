@@ -402,6 +402,132 @@ fun main() {
         "resultado=$n4"
     )
 
+    // =================================================================
+    // V5 — pacote novo da 99, higiene do marcador ("Aceitar
+    // dinheiro" nas definições NÃO é oferta) e análise de todas as
+    // janelas (melhorIndice). Diagnóstico real de 28/11/2026: a 99
+    // passou a ser com.app99.driver e a única captura do dia era o
+    // ecrã de Preferências da Uber, marcado por engano.
+    // =================================================================
+
+    // ---- Caso P1: ecrã de Preferências da Uber (captura real das
+    // 15:08) → SemOferta (antes: marcador falso → captura "falha") ----
+    val nosP1 = listOf(
+        no("Voltar", 200, 260),
+        no("Preferências", 300, 380),
+        no("Filtrar viagens com base nas preferências", 420, 480),
+        no("+R$ 2,50", 700, 760),
+        no("+R$ 5,75", 700, 760),
+        no("+R$ 2,75", 800, 860),
+        no("+R$ 3,25", 800, 860),
+        no("+R$ 10", 1050, 1110),
+        no("1-2 min", 1050, 1110),
+        no("Opções", 1150, 1210),
+        no("Uber Comfort", 1250, 1310),
+        no("Black", 1250, 1310),
+        no("Uber Envios", 1450, 1510),
+        no("Electric", 1450, 1510),
+        no("Uber Pet", 1650, 1710),
+        no("UberX", 1650, 1710),
+        no("Filtros de viagem e complementos", 1800, 1880),
+        no("Aceitar dinheiro", 1950, 2010),
+        no("Avaliação do usuário", 2100, 2160),
+        no("Redefinir", 2250, 2310)
+    )
+    val p1 = Padroes.analisarEcra(nosP1, alturaEcra, regras, limites, true, 0.90)
+    verificar(
+        "v5 P1 preferências Uber = SemOferta",
+        p1 is ResultadoLeitura.SemOferta && !Padroes.temMarcador(nosP1, regras),
+        "resultado=$p1 marcador=${Padroes.temMarcador(nosP1, regras)}"
+    )
+
+    // ---- Caso P2: o mesmo ecrã COM um botão "Aceitar" verdadeiro
+    // noutro texto → o marcador volta a contar (a exclusão é por
+    // texto, não por ecrã) e a análise entra no caminho de oferta ----
+    val nosP2 = nosP1 + no("Aceitar", 2320, 2380)
+    val p2 = Padroes.analisarEcra(nosP2, alturaEcra, regras, limites, true, 0.90)
+    verificar(
+        "v5 P2 exclusão é por texto",
+        Padroes.temMarcador(nosP2, regras) && p2 is ResultadoLeitura.Ilegivel,
+        "marcador=${Padroes.temMarcador(nosP2, regras)} resultado=$p2"
+    )
+
+    // ---- Casos M1–M3: melhorIndice (análise de todas as janelas) ----
+    val resMapa = Padroes.analisarEcra(nosD, alturaEcra, regras, limites, true, 0.90)
+    val resCartao99 = Padroes.analisarEcra(nosN1, alturaEcra, regras, limites, true, 0.90)
+    val resLida = Padroes.analisarEcra(nosA, alturaEcra, regras, limites, true, 0.90)
+    verificar(
+        "v5 M1 Lida ganha a SemOferta",
+        EscolhaJanela.melhorIndice(listOf(resMapa, resLida)) == 1,
+        "índice=${EscolhaJanela.melhorIndice(listOf(resMapa, resLida))} (esperado 1)"
+    )
+    verificar(
+        "v5 M2 cartão ganha a SemOferta",
+        EscolhaJanela.melhorIndice(listOf(resCartao99, resMapa)) == 0,
+        "índice=${EscolhaJanela.melhorIndice(listOf(resCartao99, resMapa))} (esperado 0)"
+    )
+    verificar(
+        "v5 M3 empate = última; vazia = null",
+        EscolhaJanela.melhorIndice(listOf(resMapa, resMapa)) == 1 &&
+            EscolhaJanela.melhorIndice(emptyList()) == null,
+        "empate=${EscolhaJanela.melhorIndice(listOf(resMapa, resMapa))} " +
+            "vazia=${EscolhaJanela.melhorIndice(emptyList())}"
+    )
+
+    // ---- Caso M4: cartão REAL da 99 "Negocia" (do vídeo das 15:15):
+    // botão "Aceitar por R$ 10,92", contrapropostas e os dois trechos
+    // "8 min (1,5 km)" + "11 min (3,8 km)" → Lida com o valor certo ----
+    val nosM4 = listOf(
+        no("Negocia · Pgto. no app", 1150, 1210),
+        no("R$ 10,92", 1250, 1330),
+        no("1,3x", 1250, 1330),
+        no("R$ 2,07/km", 1400, 1450),
+        no("4,93", 1500, 1550),
+        no("359 corridas", 1500, 1550),
+        no("Perfil Premium", 1600, 1650),
+        no("8 min (1,5 km)", 1750, 1810),
+        no("Rua José de Alencar, 140, Boa Vista", 1820, 1880),
+        no("11 min (3,8 km)", 1950, 2010),
+        no("Rua Estácio de Sá, 155, Madalena", 2020, 2080),
+        no("Aceitar por R$ 10,92", 2100, 2180),
+        no("R$ 11,47", 2250, 2300),
+        no("R$ 12,01", 2250, 2300),
+        no("R$ 12,56", 2250, 2300)
+    )
+    val m4 = Padroes.analisarEcra(nosM4, alturaEcra, regras, limites, true, 0.90)
+    verificar(
+        "v5 M4 cartão Negocia da 99 = Lida",
+        m4 is ResultadoLeitura.Lida &&
+            fmt(m4.analise.oferta.valor) == "10,92" &&
+            fmt(m4.analise.oferta.kmTotal) == "5,30" &&
+            m4.analise.oferta.minutosTotal == 19,
+        "resultado=$m4"
+    )
+
+    // ---- Caso M5: cartão REAL da 99 "Dinheiro" (do vídeo das
+    // 15:15): sem botão de aceitar visível → CartaoNaoReconhecido
+    // (fica guardado para estudo, em vez de silêncio) ----
+    val nosM5 = listOf(
+        no("Dinheiro", 1150, 1210),
+        no("R$ 21,40", 1250, 1330),
+        no("1,1x", 1250, 1330),
+        no("R$ 1,96/km", 1400, 1450),
+        no("R$ 2,29 Tarifa base dinâmica incl.", 1550, 1600),
+        no("4,95", 1700, 1750),
+        no("411 corridas", 1700, 1750),
+        no("Perfil Premium", 1800, 1850),
+        no("7 min (1,8 km)", 1900, 1960),
+        no("Rua Gervásio Pires, 436, Boa Vista", 1970, 2030),
+        no("22 min (9,1 km)", 2100, 2160),
+        no("Rua Jupiata, 53, Areias", 2170, 2230)
+    )
+    val m5 = Padroes.analisarEcra(nosM5, alturaEcra, regras, limites, true, 0.90)
+    verificar(
+        "v5 M5 cartão Dinheiro da 99 = não reconhecido",
+        m5 is ResultadoLeitura.CartaoNaoReconhecido,
+        "resultado=$m5"
+    )
+
     println()
     println("Resultado: ${total - falhas}/$total testes passaram.")
     if (falhas > 0) exitProcess(1)

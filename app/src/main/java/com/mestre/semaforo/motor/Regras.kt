@@ -34,6 +34,17 @@ data class Regras(
     val marcadoresOferta: List<String> =
         listOf("Aceitar", "Rejeitar", "Recusar", "Accept", "Decline"),
     /**
+     * Frases que ANULAM o marcador no mesmo texto (v5): ecrãs de
+     * definições contêm palavras de marcador sem serem ofertas — o
+     * caso real de 28/11/2026 foi o ecrã de Preferências da Uber, com
+     * "Aceitar dinheiro" (aceitar pagamento em dinheiro), que o leitor
+     * tratou como cartão e guardou como "falha". Um texto que contenha
+     * uma destas frases não conta para o marcador; os OUTROS textos do
+     * mesmo ecrã continuam a contar normalmente.
+     */
+    val frasesSemOferta: List<String> =
+        listOf("aceitar dinheiro"),
+    /**
      * Palavras que marcam o trecho da BUSCA (a ida até ao passageiro)
      * num par km/min. Sem nenhuma palavra, com dois pares, o par menor
      * é tratado como busca.

@@ -206,9 +206,17 @@ object Padroes {
 
     // ---------------- marcador de oferta ----------------
 
-    /** O ecrã tem um marcador de oferta? (sem marcador = não é cartão) */
+    /**
+     * O ecrã tem um marcador de oferta? (sem marcador = não é cartão)
+     * V5: um texto com uma frase de [Regras.frasesSemOferta] (ex.:
+     * "Aceitar dinheiro", nas definições) NÃO conta — a frase anula o
+     * marcador nesse texto, sem afectar os outros textos do ecrã.
+     */
     fun temMarcador(nos: List<NoEcra>, regras: Regras): Boolean =
-        nos.any { no -> regras.marcadoresOferta.any { no.texto.contains(it, ignoreCase = true) } }
+        nos.any { no ->
+            !regras.frasesSemOferta.any { no.texto.contains(it, ignoreCase = true) } &&
+                regras.marcadoresOferta.any { no.texto.contains(it, ignoreCase = true) }
+        }
 
     // ---------------- cartão não reconhecido (v4) ----------------
 

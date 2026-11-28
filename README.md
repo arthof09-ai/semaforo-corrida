@@ -121,6 +121,13 @@ descarrega sozinho.
   ofertas lidas e os problemas — e os cartões que ele não reconheceu
   (cara de cartão sem marcador conhecido) passam a ser GUARDADOS
   para estudo, em vez de descartados em silêncio.
+- **v5 (5.0)** — o nome interno novo da 99: o app de motorista da 99
+  passou a ser `com.app99.driver` e o Semáforo vigiava os nomes
+  antigos — por isso nunca via as ofertas da 99 (diagnóstico fechado
+  com a captura das 15:08 de 28/11 e a página oficial da loja). O
+  marcador ganhou higiene ("Aceitar dinheiro" nas definições já não
+  passa por oferta) e a leitura analisa TODAS as janelas alvo ao
+  mesmo tempo, ficando com o resultado mais informativo.
 
 ## Como foi construído (nota técnica)
 

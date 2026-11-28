@@ -4,3 +4,4 @@ build/
 # "actualizações" em nome do app.
 debug.keystore
 *.idsig
+capturas-reais/

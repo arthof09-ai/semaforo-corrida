@@ -24,6 +24,16 @@ package com.mestre.semaforo.motor
  *     devolve SemOferta na mesma, mas assim um ecrã pós-aceite da
  *     Uber/99 continua a esconder o pop-up, como na v2;
  *  4. sem janelas alvo, null: nada a fazer.
+ *
+ * V5 — ANÁLISE DE TODAS AS JANELAS: escolher UMA janela antes de
+ * analisar tem um ponto cego: quando a 99 mostra o cartão numa janela
+ * própria (folha por cima do mapa) e o mapa vive noutra janela do
+ * mesmo pacote, a janela "escolhida" pode ser a do mapa — e o cartão
+ * nunca é analisado. Por isso, desde a v5 o serviço analisa TODAS as
+ * janelas alvo e fica com o resultado mais informativo, escolhido por
+ * [melhorIndice]: Lida > Suspeita > CartaoNaoReconhecido > Ilegivel >
+ * SemOferta; em empate ganha a ÚLTIMA janela (a mais por cima).
+ * [escolher] fica para compatibilidade e para os testes da v3.
  */
 object EscolhaJanela {
 
@@ -43,5 +53,28 @@ object EscolhaJanela {
         val alvo = janelas.filter { it.pacote in pacotesAlvo }
         if (alvo.isEmpty()) return null
         return alvo.lastOrNull { Padroes.temMarcador(it.nos, regras) } ?: alvo.last()
+    }
+
+    /** Prioridade de um resultado da análise: menor = mais informativo. */
+    private fun prioridade(r: ResultadoLeitura): Int = when (r) {
+        is ResultadoLeitura.Lida -> 0
+        is ResultadoLeitura.Suspeita -> 1
+        is ResultadoLeitura.CartaoNaoReconhecido -> 2
+        is ResultadoLeitura.Ilegivel -> 3
+        is ResultadoLeitura.SemOferta -> 4
+    }
+
+    /**
+     * Índice do resultado mais informativo de uma varredura (v5).
+     * Em empate de prioridade ganha o ÚLTIMO índice — a janela mais
+     * por cima na ordem devolvida pelo sistema. Lista vazia → null.
+     */
+    fun melhorIndice(resultados: List<ResultadoLeitura>): Int? {
+        if (resultados.isEmpty()) return null
+        var melhor = 0
+        for (i in resultados.indices) {
+            if (prioridade(resultados[i]) <= prioridade(resultados[melhor])) melhor = i
+        }
+        return melhor
     }
 }

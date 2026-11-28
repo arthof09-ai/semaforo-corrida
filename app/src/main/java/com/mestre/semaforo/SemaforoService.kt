@@ -61,11 +61,25 @@ import java.util.Locale
  * ser um silêncio sem explicação. E um ecrã com cara de cartão mas
  * sem marcador conhecido já não é descartado: é guardado como
  * captura "cartao" para estudo (ver ResultadoLeitura.CartaoNaoReconhecido).
+ *
+ * V5: três correcções do diagnóstico de 28/11/2026 —
+ *  1. a 99 mudou o pacote do app de motorista para `com.app99.driver`
+ *     (a v1–v4 vigiavam os pacotes antigos e nunca viram uma janela
+ *     da 99: zero leituras, zero capturas);
+ *  2. o marcador ganhou higiene: "Aceitar dinheiro" nas definições
+ *     da Uber já não passa por oferta (ver Regras.frasesSemOferta);
+ *  3. a leitura analisa TODAS as janelas alvo e fica com o resultado
+ *     mais informativo (ver EscolhaJanela.melhorIndice) — um cartão
+ *     numa janela própria já não fica escondido atrás do mapa.
  */
 class SemaforoService : AccessibilityService() {
 
     companion object {
-        val PACOTES_ALVO = setOf("com.ubercab.driver", "com.taxis99.driver", "com.taxis99")
+        // V5: com.app99.driver é o pacote ACTUAL do app de motorista
+        // da 99 (confirmado na página oficial da Play Store a
+        // 28/11/2026); os dois antigos ficam por compatibilidade.
+        val PACOTES_ALVO =
+            setOf("com.ubercab.driver", "com.app99.driver", "com.taxis99.driver", "com.taxis99")
         private const val TEMPO_POPUP_MS = 12_000L
         private const val ESPERA_JUNTAR_MS = 300L
     }
@@ -120,31 +134,44 @@ class SemaforoService : AccessibilityService() {
     private fun processarTela() {
         val regras = RegrasRemotas.regrasActuais(this)
 
-        // V3: varrer todas as janelas e escolher a certa no motor —
-        // a oferta pode estar numa janela da Uber/99 por cima de outro
-        // app, sem ser a janela activa (ver EscolhaJanela).
-        val escolhida = EscolhaJanela.escolher(recolherJanelas(), PACOTES_ALVO, regras) ?: return
-        // V4: o serviço viu uma janela da Uber/99 — fica registado no
-        // autodiagnóstico (é a prova de vida do serviço).
+        // V3: varrer todas as janelas — a oferta pode estar numa
+        // janela da Uber/99 por cima de outro app, sem ser a janela
+        // activa (ver EscolhaJanela).
+        val janelas = recolherJanelas()
+        if (janelas.isEmpty()) return
+        // V4: o serviço viu janelas da Uber/99 — fica registado no
+        // autodiagnóstico (é a prova de vida do serviço). Conta UMA
+        // vez por varredura, como na v4, mesmo analisando várias.
         Diagnostico.registarJanela(this)
-        val pacote = escolhida.pacote
-        val nos = escolhida.nos
-        val alturaEcra = escolhida.alturaEcra
-
-        val appNome = if (pacote.startsWith("com.ubercab")) "Uber" else "99"
-        val perfil = if (appNome == "Uber") Definicoes.APP_UBER else Definicoes.APP_99
         if (dedupe.janelaSeg != regras.janelaDedupeSeg) {
             dedupe.janelaSeg = regras.janelaDedupeSeg
         }
 
-        when (val res = Padroes.analisarEcra(
-            nos = nos,
-            alturaEcra = alturaEcra,
-            regras = regras,
-            limites = Definicoes.limites(this, perfil),
-            contarBusca = Definicoes.contarBusca(this),
-            custoKm = Definicoes.custoKm(this)
-        )) {
+        // V5: analisar TODAS as janelas alvo (cada uma com os limites
+        // da sua app) e ficar com o resultado mais informativo — um
+        // cartão numa janela própria da 99 já não fica escondido
+        // atrás da janela do mapa (ver EscolhaJanela.melhorIndice).
+        val resultados = janelas.map { janela ->
+            val perfilJanela =
+                if (janela.pacote.startsWith("com.ubercab")) Definicoes.APP_UBER
+                else Definicoes.APP_99
+            Padroes.analisarEcra(
+                nos = janela.nos,
+                alturaEcra = janela.alturaEcra,
+                regras = regras,
+                limites = Definicoes.limites(this, perfilJanela),
+                contarBusca = Definicoes.contarBusca(this),
+                custoKm = Definicoes.custoKm(this)
+            )
+        }
+        val idx = EscolhaJanela.melhorIndice(resultados) ?: return
+        val escolhida = janelas[idx]
+        val pacote = escolhida.pacote
+        val nos = escolhida.nos
+
+        val appNome = if (pacote.startsWith("com.ubercab")) "Uber" else "99"
+
+        when (val res = resultados[idx]) {
             is ResultadoLeitura.SemOferta -> {
                 // não é cartão de oferta (pós-aceite, navegação, menus):
                 // não gera leitura nem histórico; o pop-up sai se estava
