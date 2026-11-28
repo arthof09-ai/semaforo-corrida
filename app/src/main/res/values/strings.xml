@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Semáforo de Corrida</string>
+    <string name="servico_desc">Lê a oferta de corrida na Uber e na 99 e mostra se ela vale a pena (verde/amarelo/vermelho). Só lê: nunca aceita nem recusa corridas.</string>
+</resources>

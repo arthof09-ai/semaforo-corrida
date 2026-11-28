@@ -1,0 +1,18 @@
+{
+  "regexValor": "R\\$\\s*(\\d{1,3}(?:\\.\\d{3})*,\\d{2}|\\d+,\\d{2}|\\d+)",
+  "regexKm": "(\\d+(?:[.,]\\d+)?)\\s*km",
+  "regexMetros": "(\\d+(?:[.,]\\d+)?)\\s*m(?![a-zA-Z])",
+  "regexMin": "(\\d+)\\s*min",
+  "regexHoraMin": "(\\d+)\\s*h(?:\\s*(\\d+)\\s*min)?",
+  "regexNota": "([45])[.,](\\d{1,2})",
+  "regexParadas": "(\\d+)\\s*paradas?",
+  "marcadoresOferta": ["Aceitar", "Rejeitar", "Recusar", "Accept", "Decline"],
+  "palavrasBusca": ["de distância", "buscar", "até ao passageiro", "até o passageiro", "para buscar", "distância"],
+  "fracaoRegiaoCartao": 0.45,
+  "fracaoTopoExcluida": 0.3,
+  "rsKmMax": 15.0,
+  "rsHoraMax": 250.0,
+  "valorMax": 1000.0,
+  "minMinutosViagem": 3,
+  "janelaDedupeSeg": 120
+}

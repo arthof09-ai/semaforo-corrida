@@ -1,0 +1,6 @@
+# Artefactos de build (reconstruíveis com bash build.sh)
+build/
+# A chave de assinatura NUNCA sai daqui — sem ela ninguém assina
+# "actualizações" em nome do app.
+debug.keystore
+*.idsig
