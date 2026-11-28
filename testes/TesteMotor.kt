@@ -261,6 +261,80 @@ fun main() {
         "resultado=$g"
     )
 
+    // =================================================================
+    // V3 — escolha da janela: a oferta pode viver numa janela da
+    // Uber/99 que NÃO é a da frente (aparece por cima de outro app).
+    // A selecção é do motor puro (EscolhaJanela) — testável aqui.
+    // =================================================================
+    val pacotesAlvo = setOf("com.ubercab.driver", "com.taxis99.driver", "com.taxis99")
+
+    fun janela(pacote: String, nosJ: List<NoEcra>) =
+        EscolhaJanela.Janela(pacote, nosJ, alturaEcra)
+
+    // ---- Caso W1: WhatsApp à frente, oferta da Uber por cima → manda a da Uber ----
+    val w1 = EscolhaJanela.escolher(
+        listOf(
+            janela(
+                "com.whatsapp",
+                listOf(no("Conversa", 100, 200), no("R$ 50,00", 300, 360))
+            ),
+            janela("com.ubercab.driver", nosA)
+        ),
+        pacotesAlvo, regras
+    )
+    val w1res = w1?.let {
+        Padroes.analisarEcra(it.nos, it.alturaEcra, regras, limites, true, 0.90)
+    }
+    verificar(
+        "v3 W1 oferta por cima de outro app",
+        w1 != null && w1.pacote == "com.ubercab.driver" && w1res is ResultadoLeitura.Lida,
+        "escolhida=${w1?.pacote} análise=$w1res"
+    )
+
+    // ---- Caso W2: só navegação da Uber (sem marcador) → SemOferta ----
+    val w2 = EscolhaJanela.escolher(
+        listOf(janela("com.ubercab.driver", nosD)),
+        pacotesAlvo, regras
+    )
+    val w2res = w2?.let {
+        Padroes.analisarEcra(it.nos, it.alturaEcra, regras, limites, true, 0.90)
+    }
+    verificar(
+        "v3 W2 só navegação = SemOferta",
+        w2 != null && w2res is ResultadoLeitura.SemOferta,
+        "escolhida=${w2?.pacote} análise=$w2res"
+    )
+
+    // ---- Caso W3: oferta Uber + oferta 99 → escolhe uma com marcador (a última) ----
+    val nos99 = listOf(
+        no("R$ 25,00", 1750, 1850),
+        no("20 min · 10,0 km", 1950, 2010),
+        no("Aceitar", 2150, 2250)
+    )
+    val w3 = EscolhaJanela.escolher(
+        listOf(
+            janela("com.ubercab.driver", nosA),
+            janela("com.taxis99", nos99)
+        ),
+        pacotesAlvo, regras
+    )
+    verificar(
+        "v3 W3 duas ofertas (Uber+99)",
+        w3 != null && w3.pacote == "com.taxis99" && Padroes.temMarcador(w3.nos, regras),
+        "escolhida=${w3?.pacote}"
+    )
+
+    // ---- Caso W4: nenhuma janela dos pacotes alvo → null ----
+    val w4 = EscolhaJanela.escolher(
+        listOf(janela("com.whatsapp", listOf(no("Olá", 100, 200)))),
+        pacotesAlvo, regras
+    )
+    verificar(
+        "v3 W4 sem janela alvo = null",
+        w4 == null && EscolhaJanela.escolher(emptyList(), pacotesAlvo, regras) == null,
+        "escolhida=$w4"
+    )
+
     println()
     println("Resultado: ${total - falhas}/$total testes passaram.")
     if (falhas > 0) exitProcess(1)

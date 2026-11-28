@@ -25,6 +25,7 @@ import com.mestre.semaforo.dados.Historico
 import com.mestre.semaforo.dados.Registo
 import com.mestre.semaforo.dados.RegrasRemotas
 import com.mestre.semaforo.motor.DedupeOfertas
+import com.mestre.semaforo.motor.EscolhaJanela
 import com.mestre.semaforo.motor.NoEcra
 import com.mestre.semaforo.motor.Padroes
 import com.mestre.semaforo.motor.ResultadoAnalise
@@ -46,6 +47,13 @@ import java.util.Locale
  * separa a busca da viagem, tem travão de sanidade (absurdo = captura
  * silenciosa, nunca um verde errado), guarda os textos crus de TODAS
  * as ofertas e deduplica (a mesma oferta = um pop-up e uma entrada).
+ *
+ * V3: a leitura varre TODAS as janelas visíveis, não só a da frente.
+ * As ofertas aparecem muitas vezes por cima de outro app aberto (a
+ * janela é da Uber/99, mas não é a "janela activa") — com a leitura
+ * antiga, essas ofertas passavam invisíveis. A escolha da janela é do
+ * motor puro ([EscolhaJanela]): manda a janela alvo com marcador de
+ * oferta. A janela activa fica como recurso se a lista vier vazia.
  */
 class SemaforoService : AccessibilityService() {
 
@@ -103,26 +111,18 @@ class SemaforoService : AccessibilityService() {
     // ---------------- leitura da tela ----------------
 
     private fun processarTela() {
-        val raiz = try {
-            rootInActiveWindow
-        } catch (e: Exception) {
-            null
-        } ?: return
-        val pacote = raiz.packageName?.toString() ?: ""
-        if (pacote !in PACOTES_ALVO) {
-            raiz.recycle()
-            return
-        }
-        val limitesEcra = Rect()
-        raiz.getBoundsInScreen(limitesEcra)
-        val alturaEcra = limitesEcra.bottom
-        val nos = mutableListOf<NoEcra>()
-        coletarNos(raiz, nos)
-        raiz.recycle()
+        val regras = RegrasRemotas.regrasActuais(this)
+
+        // V3: varrer todas as janelas e escolher a certa no motor —
+        // a oferta pode estar numa janela da Uber/99 por cima de outro
+        // app, sem ser a janela activa (ver EscolhaJanela).
+        val escolhida = EscolhaJanela.escolher(recolherJanelas(), PACOTES_ALVO, regras) ?: return
+        val pacote = escolhida.pacote
+        val nos = escolhida.nos
+        val alturaEcra = escolhida.alturaEcra
 
         val appNome = if (pacote.startsWith("com.ubercab")) "Uber" else "99"
         val perfil = if (appNome == "Uber") Definicoes.APP_UBER else Definicoes.APP_99
-        val regras = RegrasRemotas.regrasActuais(this)
         if (dedupe.janelaSeg != regras.janelaDedupeSeg) {
             dedupe.janelaSeg = regras.janelaDedupeSeg
         }
@@ -181,6 +181,66 @@ class SemaforoService : AccessibilityService() {
                 )
             }
         }
+    }
+
+    /**
+     * Recolhe as janelas visíveis como candidatas do motor: para cada
+     * janela de um pacote alvo, o pacote + os textos com posição + a
+     * altura do ecrã. (A configuração do serviço tem
+     * flagRetrieveInteractiveWindows, que é o que permite ver as raízes
+     * de todas as janelas, e não só a da frente.)
+     *
+     * Se a lista de janelas vier vazia ou indisponível, cai para a
+     * janela activa — o comportamento da v2.
+     */
+    private fun recolherJanelas(): List<EscolhaJanela.Janela> {
+        val resultado = mutableListOf<EscolhaJanela.Janela>()
+        try {
+            val lista = windows
+            if (lista != null) {
+                for (janela in lista) {
+                    val raiz = try {
+                        janela?.root
+                    } catch (e: Exception) {
+                        null
+                    } ?: continue
+                    val pacote = raiz.packageName?.toString() ?: ""
+                    if (pacote !in PACOTES_ALVO) {
+                        raiz.recycle()
+                        continue
+                    }
+                    resultado.add(janelaDe(raiz, pacote))
+                }
+            }
+        } catch (e: Exception) {
+            resultado.clear()
+        }
+        if (resultado.isEmpty()) {
+            val raiz = try {
+                rootInActiveWindow
+            } catch (e: Exception) {
+                null
+            }
+            if (raiz != null) {
+                val pacote = raiz.packageName?.toString() ?: ""
+                if (pacote in PACOTES_ALVO) {
+                    resultado.add(janelaDe(raiz, pacote))
+                } else {
+                    raiz.recycle()
+                }
+            }
+        }
+        return resultado
+    }
+
+    /** Converte a raiz de uma janela numa candidata do motor (e recicla a raiz). */
+    private fun janelaDe(raiz: AccessibilityNodeInfo, pacote: String): EscolhaJanela.Janela {
+        val limites = Rect()
+        raiz.getBoundsInScreen(limites)
+        val nos = mutableListOf<NoEcra>()
+        coletarNos(raiz, nos)
+        raiz.recycle()
+        return EscolhaJanela.Janela(pacote, nos, limites.bottom)
     }
 
     /** Junta todos os textos (e descrições) da árvore, COM as posições no ecrã. */

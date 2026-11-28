@@ -93,6 +93,26 @@ app/src/main/java/com/mestre/semaforo/
 Se o teste resultar, o pacote `motor/` é copiado tal e qual para o app
 **Finanças na Estrada** — só muda a “pele” (o serviço e os ecrãs).
 
+## Versões
+
+Esquema: cada versão nova sobe o `versionCode` no manifesto, substitui
+o APK em `apk/semaforo-corrida.apk` e actualiza o `versao.json` (é assim
+que o app instalado descobre que há versão nova e oferece a
+actualização com um toque). Correcções só às regras de leitura NÃO
+precisam de versão nova: basta actualizar o `regras.json`, que o app
+descarrega sozinho.
+
+- **v1 (1.0)** — primeira versão de teste: leitura da janela da frente,
+  pop-up com a cor, histórico, capturas das leituras falhadas.
+- **v2 (2.0)** — leitura corrigida: o valor é o do cartão (posição no
+  ecrã), busca separada da viagem, marcador de oferta obrigatório,
+  travão de sanidade, captura dos textos de todas as ofertas,
+  deduplicação, regras remotas (`regras.json`) e auto-actualização.
+- **v3 (3.0)** — a leitura varre TODAS as janelas: agora ele vê as
+  ofertas mesmo quando aparecem por cima de outro aplicativo aberto
+  (WhatsApp, Waze, navegador). Antes, essas ofertas passavam invisíveis
+  porque a janela da Uber/99 não era a "janela activa".
+
 ## Como foi construído (nota técnica)
 
 - Kotlin, módulo único, **minSdk 30 / targetSdk 34**, **zero bibliotecas
