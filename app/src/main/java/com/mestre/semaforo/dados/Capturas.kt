@@ -22,7 +22,9 @@ import java.util.Locale
  *  - print (PNG) quando a leitura falha ou é suspeita.
  *
  * Tipos: "ok" (leu bem), "falha" (não deu para ler), "suspeita"
- * (leu mas os números eram absurdos — travão de sanidade).
+ * (leu mas os números eram absurdos — travão de sanidade) e "cartao"
+ * (v4: ecrã com cara de cartão mas sem marcador de oferta conhecido —
+ * o cartão por reconhecer, guardado para estudo).
  *
  * Rotação: no máximo [MAX_TXT] capturas e [MAX_PNG] prints
  * (apaga os mais antigos).
@@ -35,6 +37,9 @@ object Capturas {
     const val TIPO_OK = "ok"
     const val TIPO_FALHA = "falha"
     const val TIPO_SUSPEITA = "suspeita"
+
+    /** V4: cartão com cara de oferta mas sem marcador conhecido. */
+    const val TIPO_CARTAO = "cartao"
 
     fun pasta(ctx: Context): File {
         val base = ctx.getExternalFilesDir(null) ?: ctx.filesDir
@@ -104,9 +109,12 @@ object Capturas {
             .sortedDescending()
     }
 
-    /** Só as capturas que precisam de estudo: falhas e suspeitas. */
+    /** Só as capturas que precisam de estudo: falhas, suspeitas e cartões não reconhecidos. */
     fun listarProblemas(ctx: Context): List<String> =
-        listar(ctx).filter { tipoDe(it) == TIPO_FALHA || tipoDe(it) == TIPO_SUSPEITA }
+        listar(ctx).filter {
+            val t = tipoDe(it)
+            t == TIPO_FALHA || t == TIPO_SUSPEITA || t == TIPO_CARTAO
+        }
 
     fun ficheiro(ctx: Context, base: String, extensao: String): File =
         File(pasta(ctx), "$base.$extensao")

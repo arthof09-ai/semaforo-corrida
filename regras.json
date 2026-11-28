@@ -8,6 +8,7 @@
   "regexParadas": "(\\d+)\\s*paradas?",
   "marcadoresOferta": ["Aceitar", "Rejeitar", "Recusar", "Accept", "Decline"],
   "palavrasBusca": ["de distância", "buscar", "até ao passageiro", "até o passageiro", "para buscar", "distância"],
+  "palavrasNavegacao": ["a caminho", "encontro com", "navegar", "iniciar", "cheguei", "chegaste", "a bordo", "terminar viagem", "finalizar viagem"],
   "fracaoRegiaoCartao": 0.45,
   "fracaoTopoExcluida": 0.3,
   "rsKmMax": 15.0,

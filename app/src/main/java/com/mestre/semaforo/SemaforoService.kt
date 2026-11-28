@@ -21,6 +21,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.mestre.semaforo.dados.Capturas
 import com.mestre.semaforo.dados.Definicoes
+import com.mestre.semaforo.dados.Diagnostico
 import com.mestre.semaforo.dados.Historico
 import com.mestre.semaforo.dados.Registo
 import com.mestre.semaforo.dados.RegrasRemotas
@@ -54,6 +55,12 @@ import java.util.Locale
  * antiga, essas ofertas passavam invisíveis. A escolha da janela é do
  * motor puro ([EscolhaJanela]): manda a janela alvo com marcador de
  * oferta. A janela activa fica como recurso se a lista vier vazia.
+ *
+ * V4: autodiagnóstico ([Diagnostico]) — cada janela alvo analisada e
+ * cada resultado ficam contados, para um dia sem leituras deixar de
+ * ser um silêncio sem explicação. E um ecrã com cara de cartão mas
+ * sem marcador conhecido já não é descartado: é guardado como
+ * captura "cartao" para estudo (ver ResultadoLeitura.CartaoNaoReconhecido).
  */
 class SemaforoService : AccessibilityService() {
 
@@ -117,6 +124,9 @@ class SemaforoService : AccessibilityService() {
         // a oferta pode estar numa janela da Uber/99 por cima de outro
         // app, sem ser a janela activa (ver EscolhaJanela).
         val escolhida = EscolhaJanela.escolher(recolherJanelas(), PACOTES_ALVO, regras) ?: return
+        // V4: o serviço viu uma janela da Uber/99 — fica registado no
+        // autodiagnóstico (é a prova de vida do serviço).
+        Diagnostico.registarJanela(this)
         val pacote = escolhida.pacote
         val nos = escolhida.nos
         val alturaEcra = escolhida.alturaEcra
@@ -141,13 +151,26 @@ class SemaforoService : AccessibilityService() {
                 if (popupView != null) esconderPopup()
             }
 
+            is ResultadoLeitura.CartaoNaoReconhecido -> {
+                // V4: cara de cartão, mas nenhum marcador conhecido —
+                // guarda-se para estudo e conta-se no autodiagnóstico.
+                // Sem pop-up e sem histórico: ainda não é uma leitura.
+                if (guardarCapturaProblema(pacote, nos, Capturas.TIPO_CARTAO)) {
+                    Diagnostico.registarCartao(this)
+                }
+            }
+
             is ResultadoLeitura.Ilegivel -> {
-                guardarCapturaProblema(pacote, nos, Capturas.TIPO_FALHA)
+                if (guardarCapturaProblema(pacote, nos, Capturas.TIPO_FALHA)) {
+                    Diagnostico.registarProblema(this)
+                }
             }
 
             is ResultadoLeitura.Suspeita -> {
                 // travão de sanidade: silêncio, nunca um verde errado
-                guardarCapturaProblema(pacote, nos, Capturas.TIPO_SUSPEITA)
+                if (guardarCapturaProblema(pacote, nos, Capturas.TIPO_SUSPEITA)) {
+                    Diagnostico.registarProblema(this)
+                }
             }
 
             is ResultadoLeitura.Lida -> {
@@ -179,6 +202,7 @@ class SemaforoService : AccessibilityService() {
                         ficheiroCrus = baseCrus
                     )
                 )
+                Diagnostico.registarLida(this)
             }
         }
     }
@@ -266,15 +290,18 @@ class SemaforoService : AccessibilityService() {
     // ---------------- capturas de problema: print + textos ----------------
 
     /**
-     * Guarda a captura (print + textos crus) de uma leitura falhada ou
-     * suspeita — no máximo uma vez por conteúdo de tela nesta sessão.
+     * Guarda a captura (print + textos crus) de uma leitura com
+     * problema — falhada, suspeita ou cartão não reconhecido — no
+     * máximo uma vez por conteúdo de tela nesta sessão.
+     * Devolve true se a captura foi mesmo iniciada agora (serve para
+     * os contadores do autodiagnóstico não contarem repetições).
      */
-    private fun guardarCapturaProblema(pacote: String, nos: List<NoEcra>, tipo: String) {
+    private fun guardarCapturaProblema(pacote: String, nos: List<NoEcra>, tipo: String): Boolean {
         val assinatura = tipo.hashCode() * 31 + nos.joinToString("|") { it.texto }.hashCode()
-        if (!capturasGuardadas.add(assinatura)) return // esta tela já foi guardada
+        if (!capturasGuardadas.add(assinatura)) return false // esta tela já foi guardada
         if (android.os.Build.VERSION.SDK_INT < 30) {
             Capturas.guardar(this, pacote, nos, tipo, null)
-            return
+            return true
         }
         try {
             takeScreenshot(
@@ -305,6 +332,7 @@ class SemaforoService : AccessibilityService() {
         } catch (e: Exception) {
             Capturas.guardar(this, pacote, nos, tipo, null)
         }
+        return true
     }
 
     // ---------------- pop-up ----------------

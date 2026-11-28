@@ -210,6 +210,61 @@ object Padroes {
     fun temMarcador(nos: List<NoEcra>, regras: Regras): Boolean =
         nos.any { no -> regras.marcadoresOferta.any { no.texto.contains(it, ignoreCase = true) } }
 
+    // ---------------- cartão não reconhecido (v4) ----------------
+
+    /**
+     * O ecrã tem CARA de cartão de oferta mas nenhum marcador conhecido?
+     *
+     * É o instrumento que fecha o ponto cego da v2/v3: se a Uber/99
+     * mudar as palavras do cartão, o leitor sem marcador descartava-o
+     * em silêncio — sem deixar rasto nenhum para estudo. Agora esse
+     * ecrã é devolvido como [ResultadoLeitura.CartaoNaoReconhecido] e
+     * o serviço guarda os textos crus dele.
+     *
+     * Critérios (calibrados com as capturas reais de 28/11/2026):
+     *  - palavras de navegação ([Regras.palavrasNavegacao]) → NÃO é
+     *    cartão: é a viagem já aceite ("Encontro com…", "Navegar",
+     *    "Iniciar Comfort", "A caminho…");
+     *  - o maior segmento (a "viagem") tem de ser plausível: km e
+     *    minutos ambos > 0, e km ≥ 1 OU minutos ≥ 5. A navegação para
+     *    a busca ("0,5 km · 1 min", "0 km · 0 min") fica de fora — e
+     *    com ela o ecrã inicial com os ganhos do dia, que foi o erro
+     *    da v1;
+     *  - tem de haver um valor R$ plausível (0 < valor ≤ valorMax)
+     *    fora da faixa de topo/estado (os ganhos e o saldo moram lá).
+     *
+     * Limite conhecido e aceite: uma corrida muito curta (< 1 km E
+     * < 5 min) sem marcador não é assinalada. O caminho normal, com
+     * marcador, continua a lê-la na mesma.
+     */
+    private fun pareceCartaoPorReconhecer(
+        nos: List<NoEcra>,
+        alturaEcra: Int,
+        regras: Regras
+    ): Boolean {
+        val textos = nos.map { it.texto }
+        if (regras.palavrasNavegacao.any { palavra ->
+                textos.any { it.contains(palavra, ignoreCase = true) }
+            }
+        ) {
+            return false
+        }
+
+        val segmentos = extrairSegmentos(nos, regras)
+        if (segmentos.isEmpty()) return false
+        val viagem = segmentos.maxWithOrNull(
+            compareBy<Segmento>({ it.km }, { it.minutos })
+        )!!
+        if (viagem.km <= 0.0 || viagem.minutos <= 0) return false
+        if (viagem.km < 1.0 && viagem.minutos < 5) return false
+
+        return candidatosValor(nos, regras).any { c ->
+            c.valor > 0.0 && c.valor <= regras.valorMax &&
+                (alturaEcra <= 0 ||
+                    c.no.centroY >= alturaEcra * regras.fracaoTopoExcluida)
+        }
+    }
+
     // ---------------- nota e paradas ----------------
 
     /**
@@ -245,7 +300,8 @@ object Padroes {
 
     /**
      * Análise completa de um ecrã. Devolve [ResultadoLeitura]:
-     * SemOferta / Lida / Suspeita / Ilegivel — ver [ResultadoLeitura].
+     * SemOferta / CartaoNaoReconhecido / Lida / Suspeita / Ilegivel —
+     * ver [ResultadoLeitura].
      */
     fun analisarEcra(
         nos: List<NoEcra>,
@@ -255,7 +311,19 @@ object Padroes {
         contarBusca: Boolean,
         custoKm: Double
     ): ResultadoLeitura {
-        if (!temMarcador(nos, regras)) return ResultadoLeitura.SemOferta
+        if (!temMarcador(nos, regras)) {
+            // V4: sem marcador, mas com cara de cartão? Então guarda-se
+            // para estudo em vez de silêncio total — é o instrumento que
+            // mostra as palavras reais do cartão quando elas mudam.
+            return if (pareceCartaoPorReconhecer(nos, alturaEcra, regras)) {
+                ResultadoLeitura.CartaoNaoReconhecido(
+                    "tem valor, distância e tempo de cartão, " +
+                        "mas nenhum marcador de oferta conhecido"
+                )
+            } else {
+                ResultadoLeitura.SemOferta
+            }
+        }
 
         val segmentos = extrairSegmentos(nos, regras)
         if (segmentos.isEmpty()) {

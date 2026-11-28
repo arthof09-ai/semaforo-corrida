@@ -91,6 +91,9 @@ data class DetalheLeitura(
  * Resultado da análise de um ecrã (v2):
  * - [SemOferta]: o ecrã não é um cartão de oferta (sem marcador) —
  *   ecrãs pós-aceite e de navegação caem aqui e não geram nada;
+ * - [CartaoNaoReconhecido]: o ecrã TEM cara de cartão (valor + km +
+ *   minutos plausíveis) mas nenhum marcador de oferta conhecido —
+ *   guarda-se a captura para estudo (v4; antes era silêncio total);
  * - [Lida]: oferta lida e com veredicto;
  * - [Suspeita]: os números saíram implausíveis (travão de sanidade) —
  *   NÃO se mostra veredicto; guarda-se a captura para estudo;
@@ -99,6 +102,7 @@ data class DetalheLeitura(
  */
 sealed class ResultadoLeitura {
     object SemOferta : ResultadoLeitura()
+    data class CartaoNaoReconhecido(val motivo: String) : ResultadoLeitura()
     data class Lida(val analise: ResultadoAnalise, val detalhe: DetalheLeitura) : ResultadoLeitura()
     data class Suspeita(val motivo: String, val analise: ResultadoAnalise?) : ResultadoLeitura()
     data class Ilegivel(val motivo: String) : ResultadoLeitura()

@@ -335,6 +335,73 @@ fun main() {
         "escolhida=$w4"
     )
 
+    // =================================================================
+    // V4 — cartão não reconhecido: ecrã com cara de cartão (valor +
+    // km + minutos plausíveis) mas SEM marcador conhecido. Na v2/v3
+    // era descartado em silêncio; agora é devolvido como
+    // CartaoNaoReconhecido para o serviço o guardar para estudo.
+    // =================================================================
+
+    // ---- Caso N1: cartão plausível SEM marcador → CartaoNaoReconhecido ----
+    val nosN1 = listOf(
+        no("R$ 27,50", 1750, 1850),
+        no("24 min · 11,5 km", 1950, 2010),
+        no("4,92", 2050, 2110),
+        no("Detalhes", 2150, 2250)
+    )
+    val n1 = Padroes.analisarEcra(nosN1, alturaEcra, regras, limites, true, 0.90)
+    verificar(
+        "v4 N1 cartão sem marcador = não reconhecido",
+        n1 is ResultadoLeitura.CartaoNaoReconhecido,
+        "resultado=$n1"
+    )
+
+    // ---- Caso N2: o mesmo cartão COM marcador → caminho normal (Lida) ----
+    val nosN2 = nosN1 + no("Aceitar", 2260, 2360)
+    val n2 = Padroes.analisarEcra(nosN2, alturaEcra, regras, limites, true, 0.90)
+    verificar(
+        "v4 N2 cartão com marcador = Lida",
+        n2 is ResultadoLeitura.Lida &&
+            fmt(n2.analise.oferta.valor) == "27,50" &&
+            fmt(n2.analise.oferta.kmTotal) == "11,50" &&
+            n2.analise.oferta.minutosTotal == 24,
+        "resultado=$n2"
+    )
+
+    // ---- Caso N3: navegação pós-aceite (0 km / 0 min) → SemOferta ----
+    // (calibrado com a captura real de 28/11: ganhos no topo, "40 m",
+    //  "0 min · 0 km", "Encontro com…", "Navegar", "Iniciar Comfort")
+    val nosN3 = listOf(
+        no("R$ 93,66", 90, 150),
+        no("40 m", 300, 360),
+        no("0 min", 1900, 1960),
+        no("0 km", 2000, 2060),
+        no("Encontro com Marcus", 2100, 2160),
+        no("Navegar", 2200, 2280),
+        no("Iniciar Comfort", 2300, 2380)
+    )
+    val n3 = Padroes.analisarEcra(nosN3, alturaEcra, regras, limites, true, 0.90)
+    verificar(
+        "v4 N3 navegação 0/0 = SemOferta",
+        n3 is ResultadoLeitura.SemOferta,
+        "resultado=$n3"
+    )
+
+    // ---- Caso N4: ecrã de ganhos/menus sem km/min → SemOferta ----
+    // (o valor está baixo de propósito: o que decide é faltar km/min)
+    val nosN4 = listOf(
+        no("R$ 93,66", 1750, 1850),
+        no("Ganhos de hoje", 1900, 1960),
+        no("Ver extrato", 2000, 2060),
+        no("Preferências", 2150, 2250)
+    )
+    val n4 = Padroes.analisarEcra(nosN4, alturaEcra, regras, limites, true, 0.90)
+    verificar(
+        "v4 N4 ganhos sem km/min = SemOferta",
+        n4 is ResultadoLeitura.SemOferta,
+        "resultado=$n4"
+    )
+
     println()
     println("Resultado: ${total - falhas}/$total testes passaram.")
     if (falhas > 0) exitProcess(1)

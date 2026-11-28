@@ -112,6 +112,15 @@ descarrega sozinho.
   ofertas mesmo quando aparecem por cima de outro aplicativo aberto
   (WhatsApp, Waze, navegador). Antes, essas ofertas passavam invisíveis
   porque a janela da Uber/99 não era a "janela activa".
+- **v4 (4.0)** — visual novo e quieto, com a regra do dono: avisos só
+  aparecem quando precisa (acessibilidade desligada, sobreposição em
+  falta, versão nova) — com tudo certo, a frente da tela é só
+  "🟢 Vigiando · versão 4.0". A versão instalada está sempre visível
+  e a actualização é confirmada ("✔ Atualizado para a versão 4.0").
+  Autodiagnóstico: o app conta as telas da Uber/99 vistas no dia, as
+  ofertas lidas e os problemas — e os cartões que ele não reconheceu
+  (cara de cartão sem marcador conhecido) passam a ser GUARDADOS
+  para estudo, em vez de descartados em silêncio.
 
 ## Como foi construído (nota técnica)
 

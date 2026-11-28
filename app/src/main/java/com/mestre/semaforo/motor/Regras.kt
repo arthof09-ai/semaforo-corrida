@@ -40,6 +40,19 @@ data class Regras(
      */
     val palavrasBusca: List<String> =
         listOf("de distância", "buscar", "até ao passageiro", "até o passageiro", "para buscar", "distância"),
+    /**
+     * Palavras de ecrãs PÓS-ACEITE / navegação (v4): se alguma aparecer,
+     * o ecrã é uma viagem já aceite — nunca um "cartão por reconhecer",
+     * mesmo que tenha R$, km e minutos plausíveis. Calibrado com a
+     * captura real de 28/11/2026 ("Encontro com…", "Navegar",
+     * "Iniciar Comfort", "A caminho…").
+     */
+    val palavrasNavegacao: List<String> =
+        listOf(
+            "a caminho", "encontro com", "navegar", "iniciar",
+            "cheguei", "chegaste", "a bordo",
+            "terminar viagem", "finalizar viagem"
+        ),
     /** O cartão vive daqui para baixo (fração da altura do ecrã). */
     val fracaoRegiaoCartao: Double = 0.45,
     /** Valores acima desta fração são "topo/estado" (ganhos do dia, saldo) e ficam excluídos. */

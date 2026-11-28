@@ -49,6 +49,14 @@ object Actualizacoes {
         0
     }
 
+    /** O nome da versão instalada neste telefone ("4.0"), ou "" se não der para ler. */
+    fun versionNameInstalado(ctx: Context): String = try {
+        @Suppress("DEPRECATION")
+        ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: ""
+    } catch (e: Exception) {
+        ""
+    }
+
     /**
      * Verifica (em segundo plano) se há versão nova.
      * O callback corre na thread principal; recebe a [InfoVersao] nova

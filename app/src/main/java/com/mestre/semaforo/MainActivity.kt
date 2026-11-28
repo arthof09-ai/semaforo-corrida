@@ -2,6 +2,7 @@ package com.mestre.semaforo
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
@@ -21,6 +22,7 @@ import android.widget.Toast
 import com.mestre.semaforo.dados.Actualizacoes
 import com.mestre.semaforo.dados.Capturas
 import com.mestre.semaforo.dados.Definicoes
+import com.mestre.semaforo.dados.Diagnostico
 import com.mestre.semaforo.dados.Historico
 import com.mestre.semaforo.dados.RegrasRemotas
 import com.mestre.semaforo.motor.Limites
@@ -31,20 +33,47 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Ecrã principal do Semáforo de Corrida: estado das permissões, limites
- * (separados para Uber e 99), custo por km, alertas por cor, histórico
- * de ofertas e leituras falhadas.
+ * Ecrã principal do Semáforo de Corrida.
+ *
+ * V4 — visual novo, com a REGRA DE OURO do Mestre: "avisos só aparecem
+ * quando precisa". Quando está tudo certo (acessibilidade ligada,
+ * sobreposição permitida, sem versão nova), a frente da tela é QUIETA:
+ * só a linha discreta "🟢 Vigiando · versão X". Os cartões de acção
+ * (activar acessibilidade, permitir sobreposição, actualizar) só
+ * existem no ecrã enquanto a condição correspondente estiver por
+ * resolver — resolvida, somem.
+ *
+ * A versão instalada está sempre visível, e quando ela muda em
+ * relação à última abertura, o app confirma uma vez:
+ * "✔ Atualizado para a versão X".
+ *
+ * O autodiagnóstico ([Diagnostico]) mostra o que o serviço viu hoje —
+ * é o fim do silêncio sem explicação.
  *
  * A interface é montada por código, de propósito: o projeto não usa
  * bibliotecas externas, para o build ser leve.
  */
 class MainActivity : Activity() {
 
+    companion object {
+        private const val PREFS_ESTADO = "estado_app"
+        private const val CHAVE_VERSAO_VISTA = "versao_vista"
+    }
+
     private var perfilAtual = Definicoes.APP_UBER
 
-    private lateinit var txtEstadoAcessibilidade: TextView
-    private lateinit var txtEstadoSobreposicao: TextView
+    // ---- topo: estado discreto + diagnóstico + cartões de acção ----
+    private lateinit var txtLinhaEstado: TextView
+    private lateinit var txtAvisoActualizado: TextView
+    private lateinit var txtDiagnostico: TextView
+    private lateinit var cartaoAcessibilidade: LinearLayout
+    private lateinit var cartaoSobreposicao: LinearLayout
+    private lateinit var cartaoActualizacao: LinearLayout
+    private lateinit var txtActualizacao: TextView
+    private lateinit var btnActualizar: Button
+    private var infoNovaVersao: Actualizacoes.InfoVersao? = null
 
+    // ---- limites e definições ----
     private lateinit var campoKmVerde: EditText
     private lateinit var campoKmVermelho: EditText
     private lateinit var campoHoraVerde: EditText
@@ -60,37 +89,35 @@ class MainActivity : Activity() {
     private lateinit var vibAmarelo: CheckBox
     private lateinit var vibVermelho: CheckBox
 
+    // ---- histórico, capturas, actualizações ----
     private lateinit var txtResumoHistorico: TextView
-    private lateinit var txtHistorico: TextView
-    private lateinit var txtFalhas: TextView
-
-    private lateinit var txtActualizacao: TextView
-    private lateinit var btnActualizar: Button
-    private var infoNovaVersao: Actualizacoes.InfoVersao? = null
+    private lateinit var historicoContainer: LinearLayout
+    private lateinit var txtCapturas: TextView
+    private lateinit var txtVersaoActual: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         montarEcran()
         carregarCampos(perfilAtual)
         carregarGlobais()
+        verificarMudancaDeVersao()
         // regras novas e versão nova apanham-se sozinhas (máx. 1×/dia)
         RegrasRemotas.actualizarSePreciso(this)
         Actualizacoes.verificar(this) { info ->
             if (info != null) {
                 infoNovaVersao = info
-                txtActualizacao.text =
-                    "⬆ Há uma versão nova do Semáforo (${info.versionName})!\n${info.notas}"
-                txtActualizacao.visibility = View.VISIBLE
-                btnActualizar.visibility = View.VISIBLE
+                mostrarCartaoActualizacao()
             }
         }
     }
 
     override fun onResume() {
         super.onResume()
+        // o estado é relido a cada abertura/regresso: permissões que
+        // tenham sido ligadas nas Definições fazem o cartão sumir
         atualizarEstados()
         atualizarHistorico()
-        atualizarFalhas()
+        atualizarCapturas()
     }
 
     // ---------------- montagem do ecrã ----------------
@@ -110,34 +137,46 @@ class MainActivity : Activity() {
                 "recusa nada — quem decide és tu."
         ))
 
-        // ---- aviso de versão nova (escondido até haver uma) ----
-        txtActualizacao = texto("").apply { visibility = View.GONE }
-        raiz.addView(txtActualizacao)
-        btnActualizar = botao("⬆ Tocar para atualizar") {
-            val info = infoNovaVersao ?: return@botao
-            toast("A descarregar a versão nova…")
-            Actualizacoes.descarregarEInstalar(this, info) { ok ->
-                if (!ok) toast("Não consegui descarregar. Tenta outra vez com internet.")
-            }
+        // ---- linha discreta de estado + confirmação de actualização ----
+        txtLinhaEstado = TextView(this).apply {
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(8), 0, dp(2))
         }
-        btnActualizar.visibility = View.GONE
-        raiz.addView(btnActualizar)
+        raiz.addView(txtLinhaEstado)
+        txtAvisoActualizado = TextView(this).apply {
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(24, 128, 56))
+            setPadding(0, dp(2), 0, dp(2))
+            visibility = View.GONE
+        }
+        raiz.addView(txtAvisoActualizado)
+        txtDiagnostico = texto("")
+        raiz.addView(txtDiagnostico)
 
-        // ---- permissões ----
-        raiz.addView(titulo("Permissões", 19f))
-        txtEstadoAcessibilidade = texto("")
-        raiz.addView(txtEstadoAcessibilidade)
-        raiz.addView(botao("Abrir definições de acessibilidade") {
+        // ---- cartão: acessibilidade desligada (só aparece nesse caso) ----
+        cartaoAcessibilidade = cartao(Color.rgb(254, 226, 226))
+        cartaoAcessibilidade.addView(textoCartao(
+            "⚠️ A acessibilidade está DESLIGADA — é ela que lê a tela da oferta. " +
+                "Sem ela, o Semáforo não vê corrida nenhuma."
+        ))
+        cartaoAcessibilidade.addView(botao("Abrir definições de acessibilidade") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
-        raiz.addView(texto(
+        cartaoAcessibilidade.addView(textoCartao(
             "Se o interruptor do Semáforo estiver cinzento (Android 13 ou mais novo): " +
                 "Definições → Apps → Semáforo de Corrida → ⋮ (três pontinhos) → " +
                 "“Permitir definições restritas”. Depois volta aqui e ativa a acessibilidade."
         ))
-        txtEstadoSobreposicao = texto("")
-        raiz.addView(txtEstadoSobreposicao)
-        raiz.addView(botao("Permitir aparecer por cima das outras apps") {
+        raiz.addView(cartaoAcessibilidade)
+
+        // ---- cartão: sobreposição em falta (só aparece nesse caso) ----
+        cartaoSobreposicao = cartao(Color.rgb(254, 226, 226))
+        cartaoSobreposicao.addView(textoCartao(
+            "⚠️ Falta permitir APARECER POR CIMA das outras apps — é o pop-up da cor."
+        ))
+        cartaoSobreposicao.addView(botao("Permitir aparecer por cima das outras apps") {
             startActivity(
                 Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -145,12 +184,33 @@ class MainActivity : Activity() {
                 )
             )
         })
+        raiz.addView(cartaoSobreposicao)
 
-        // ---- limites por app ----
-        raiz.addView(titulo("Limites — escolhe a app", 19f))
+        // ---- cartão: versão nova (só aparece quando há uma) ----
+        cartaoActualizacao = cartao(Color.rgb(220, 252, 231))
+        txtActualizacao = textoCartao("")
+        cartaoActualizacao.addView(txtActualizacao)
+        btnActualizar = botao("⬆ Tocar para atualizar") {
+            val info = infoNovaVersao ?: return@botao
+            toast("A descarregar a versão nova…")
+            Actualizacoes.descarregarEInstalar(this, info) { ok ->
+                if (!ok) toast("Não consegui descarregar. Tenta outra vez com internet.")
+            }
+        }
+        cartaoActualizacao.addView(btnActualizar)
+        raiz.addView(cartaoActualizacao)
+
+        // ---- os seus limites ----
+        raiz.addView(titulo("Os seus limites", 20f))
+        raiz.addView(texto("Escolhe a app — os limites são guardados em separado para cada uma."))
         val grupo = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        val rbUber = RadioButton(this).apply { text = "Uber"; textSize = 17f }
-        val rb99 = RadioButton(this).apply { text = "99"; textSize = 17f }
+        val rbUber = RadioButton(this).apply {
+            text = "Uber"; textSize = 18f; minHeight = dp(48)
+            setPadding(0, 0, dp(24), 0)
+        }
+        val rb99 = RadioButton(this).apply {
+            text = "99"; textSize = 18f; minHeight = dp(48)
+        }
         grupo.addView(rbUber)
         grupo.addView(rb99)
         rbUber.isChecked = true
@@ -176,19 +236,19 @@ class MainActivity : Activity() {
         raiz.addView(rotulo("Nota mínima do passageiro (abaixo disto nunca é verde)"))
         raiz.addView(campoNotaMinima)
 
-        // ---- definições globais ----
-        raiz.addView(titulo("O teu carro e a busca", 19f))
+        raiz.addView(titulo("O teu carro e a busca", 18f))
         campoCustoKm = campoNumerico()
         raiz.addView(rotulo("Custo por km do teu carro (R$) — para o lucro no pop-up"))
         raiz.addView(campoCustoKm)
         chaveContarBusca = Switch(this).apply {
             text = "Contar a busca (somar a ida até ao passageiro)"
-            textSize = 16f
+            textSize = 17f
+            minHeight = dp(48)
         }
         raiz.addView(chaveContarBusca)
 
-        // ---- alertas por cor ----
-        raiz.addView(titulo("Alertas por cor", 19f))
+        // ---- som e vibração ----
+        raiz.addView(titulo("Som e vibração", 20f))
         raiz.addView(texto("Som e vibração diferentes para cada cor, para nem precisares de olhar logo."))
         somVerde = caixa("🟢 Som no VERDE")
         somAmarelo = caixa("🟡 Som no AMARELO")
@@ -201,12 +261,14 @@ class MainActivity : Activity() {
 
         raiz.addView(botao("💾 Guardar definições") { guardarTudo() })
 
-        // ---- histórico ----
-        raiz.addView(titulo("Histórico de ofertas de hoje", 19f))
+        // ---- histórico de hoje ----
+        raiz.addView(titulo("Histórico de hoje", 20f))
         txtResumoHistorico = texto("")
-        txtHistorico = texto("")
+        historicoContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
         raiz.addView(txtResumoHistorico)
-        raiz.addView(txtHistorico)
+        raiz.addView(historicoContainer)
         raiz.addView(botao("Limpar histórico") {
             Historico.limpar(this)
             atualizarHistorico()
@@ -222,23 +284,34 @@ class MainActivity : Activity() {
             }
         })
 
-        // ---- leituras falhadas e suspeitas ----
-        raiz.addView(titulo("Leituras falhadas e suspeitas", 19f))
+        // ---- capturas para estudo ----
+        raiz.addView(titulo("Capturas para estudo", 20f))
         raiz.addView(texto(
             "Quando uma oferta aparece mas o app não consegue lê-la — ou os " +
                 "números saem absurdos — ele guarda sozinho um print da tela e " +
-                "os textos crus. Partilha esses ficheiros com o Muse para o " +
-                "leitor ser corrigido."
+                "os textos crus. O mesmo acontece quando um cartão aparece sem " +
+                "as palavras que o app conhece (cartão não reconhecido). " +
+                "Partilha esses ficheiros com o Muse para o leitor ser corrigido."
         ))
-        txtFalhas = texto("")
-        raiz.addView(txtFalhas)
-        raiz.addView(botao("Partilhar a leitura com problema mais recente") {
+        txtCapturas = texto("")
+        raiz.addView(txtCapturas)
+        raiz.addView(botao("Partilhar a captura para estudo mais recente") {
             val bases = Capturas.listarProblemas(this)
-            if (bases.isEmpty()) toast("Ainda não há leituras com problema guardadas.")
+            if (bases.isEmpty()) toast("Ainda não há capturas para estudo guardadas.")
             else partilharFicheiros(
                 listOf(bases.first() to "png", bases.first() to "txt")
             )
         })
+
+        // ---- actualizações ----
+        raiz.addView(titulo("Atualizações", 20f))
+        txtVersaoActual = texto("")
+        raiz.addView(txtVersaoActual)
+        raiz.addView(texto(
+            "O app procura versões novas sozinho quando abre — e as regras " +
+                "de leitura também se atualizam sozinhas. Quando houver uma " +
+                "versão nova, aparece um aviso no topo desta tela."
+        ))
     }
 
     // ---------------- carregar / guardar ----------------
@@ -290,15 +363,89 @@ class MainActivity : Activity() {
             omissao
         }
 
-    // ---------------- estados e listas ----------------
+    // ---------------- estado, diagnóstico, versão ----------------
 
+    /**
+     * Relê o estado (permissões + versão nova pendente) e mostra SÓ o
+     * que precisa de acção — a regra de ouro da v4. Com tudo certo, os
+     * três cartões ficam invisíveis e a frente da tela é só a linha
+     * discreta "🟢 Vigiando · versão X".
+     */
     private fun atualizarEstados() {
-        txtEstadoAcessibilidade.text =
-            if (acessibilidadeLigada()) "Acessibilidade: ✅ LIGADA"
-            else "Acessibilidade: ❌ DESLIGADA (é ela que lê a tela da oferta)"
-        txtEstadoSobreposicao.text =
-            if (Settings.canDrawOverlays(this)) "Aparecer por cima: ✅ PERMITIDO"
-            else "Aparecer por cima: ❌ NÃO PERMITIDO (é o pop-up da cor)"
+        val acessOk = acessibilidadeLigada()
+        val sobreOk = Settings.canDrawOverlays(this)
+        val versao = Actualizacoes.versionNameInstalado(this)
+        txtLinhaEstado.text =
+            if (acessOk && sobreOk) "🟢 Vigiando · versão $versao"
+            else "🔴 Parado · versão $versao"
+        cartaoAcessibilidade.visibility = if (acessOk) View.GONE else View.VISIBLE
+        cartaoSobreposicao.visibility = if (sobreOk) View.GONE else View.VISIBLE
+        mostrarCartaoActualizacao()
+        txtVersaoActual.text = "Você está na versão $versao."
+        atualizarDiagnostico()
+    }
+
+    private fun mostrarCartaoActualizacao() {
+        val info = infoNovaVersao
+        if (info == null) {
+            cartaoActualizacao.visibility = View.GONE
+            return
+        }
+        txtActualizacao.text =
+            "⬆ Há uma versão nova do Semáforo (${info.versionName})!\n${info.notas}"
+        cartaoActualizacao.visibility = View.VISIBLE
+    }
+
+    /**
+     * Se a versão instalada mudou desde a última abertura, confirma
+     * uma vez: "✔ Atualizado para a versão X". Numa instalação nova
+     * (sem dados de versões anteriores), não diz nada — não houve
+     * actualização nenhuma.
+     */
+    private fun verificarMudancaDeVersao() {
+        val instalada = Actualizacoes.versionCodeInstalado(this)
+        if (instalada <= 0) return
+        val prefs = getSharedPreferences(PREFS_ESTADO, MODE_PRIVATE)
+        val vista = prefs.getInt(CHAVE_VERSAO_VISTA, 0)
+        if (vista == instalada) return
+        val tinhaDados = vista != 0 ||
+            Historico.listar(this).isNotEmpty() ||
+            Capturas.listar(this).isNotEmpty()
+        if (tinhaDados) {
+            txtAvisoActualizado.text =
+                "✔ Atualizado para a versão ${Actualizacoes.versionNameInstalado(this)}"
+            txtAvisoActualizado.visibility = View.VISIBLE
+        }
+        prefs.edit().putInt(CHAVE_VERSAO_VISTA, instalada).apply()
+    }
+
+    private fun atualizarDiagnostico() {
+        val d = Diagnostico.resumo(this)
+        if (d.janelasHoje == 0) {
+            txtDiagnostico.text = if (d.ultimaJanelaMs > 0) {
+                val formato = SimpleDateFormat("dd/MM 'às' HH:mm", Locale("pt", "BR"))
+                "Hoje ainda não viu nenhuma tela da Uber/99. " +
+                    "A última foi vista em ${formato.format(Date(d.ultimaJanelaMs))}."
+            } else {
+                "Hoje ainda não viu nenhuma tela da Uber/99."
+            }
+            return
+        }
+        val texto = StringBuilder(
+            "Hoje: viu ${d.janelasHoje} telas da Uber/99 · leu ${d.lidasHoje} ofertas"
+        )
+        if (d.cartoesHoje > 0) {
+            texto.append(" · ${d.cartoesHoje} cartões não reconhecidos (guardados para estudo)")
+        }
+        if (d.problemasHoje > 0) {
+            texto.append(" · ${d.problemasHoje} leituras com problema (guardadas)")
+        }
+        texto.append(".")
+        if (d.ultimaJanelaMs > 0) {
+            val hora = SimpleDateFormat("HH:mm", Locale("pt", "BR"))
+            texto.append(" Última tela vista às ${hora.format(Date(d.ultimaJanelaMs))}.")
+        }
+        txtDiagnostico.text = texto.toString()
     }
 
     private fun acessibilidadeLigada(): Boolean {
@@ -309,33 +456,49 @@ class MainActivity : Activity() {
         return ativados.split(':').any { it.equals(esperado, ignoreCase = true) }
     }
 
+    // ---------------- histórico e capturas ----------------
+
     private fun atualizarHistorico() {
         val (v, a, r) = Historico.resumoHoje(this)
         txtResumoHistorico.text =
             "Hoje: 🟢 $v verdes · 🟡 $a amarelas · 🔴 $r vermelhas (${v + a + r} ofertas lidas)"
+        historicoContainer.removeAllViews()
         val registos = Historico.listar(this).take(60)
         if (registos.isEmpty()) {
-            txtHistorico.text = "Ainda não há ofertas lidas."
+            historicoContainer.addView(texto("Ainda não há ofertas lidas."))
             return
         }
         val hora = SimpleDateFormat("HH:mm", Locale("pt", "BR"))
-        txtHistorico.text = registos.joinToString("\n") { reg ->
+        for (reg in registos) {
             val cor = when (reg.veredicto) {
                 "VERDE" -> "🟢"; "AMARELO" -> "🟡"; else -> "🔴"
             }
-            "$cor ${hora.format(Date(reg.instante))} · ${reg.app} · R$ ${fmt(reg.valor)} · " +
-                "${fmt(reg.km)} km · ${reg.minutos} min · R$ ${fmt(reg.rsPorKm)}/km"
+            // uma oferta por entrada, em duas linhas curtas — os
+            // valores nunca partem a meio da linha
+            historicoContainer.addView(TextView(this).apply {
+                textSize = 15f
+                setPadding(0, dp(5), 0, dp(5))
+                text = "$cor ${hora.format(Date(reg.instante))} · ${reg.app} · " +
+                    "R$ ${fmt(reg.valor)}\n" +
+                    "     ${fmt(reg.km)} km · ${reg.minutos} min · " +
+                    "R$ ${fmt(reg.rsPorKm)}/km · lucro ≈ R$ ${fmt(reg.lucro)}"
+            })
         }
     }
 
-    private fun atualizarFalhas() {
-        val bases = Capturas.listarProblemas(this)
-        txtFalhas.text = if (bases.isEmpty()) {
-            "Nenhuma leitura com problema guardada. 👍"
-        } else {
-            "${bases.size} leitura(s) com problema guardada(s). " +
-                "A mais recente: ${bases.first()}"
+    private fun atualizarCapturas() {
+        val problemas = Capturas.listarProblemas(this)
+        if (problemas.isEmpty()) {
+            txtCapturas.text = "Nenhuma captura para estudo guardada. 👍"
+            return
         }
+        val falhas = problemas.count { Capturas.tipoDe(it) == Capturas.TIPO_FALHA }
+        val suspeitas = problemas.count { Capturas.tipoDe(it) == Capturas.TIPO_SUSPEITA }
+        val cartoes = problemas.count { Capturas.tipoDe(it) == Capturas.TIPO_CARTAO }
+        txtCapturas.text =
+            "${problemas.size} captura(s) para estudo: $falhas com falha · " +
+                "$suspeitas suspeitas · $cartoes cartões não reconhecidos. " +
+                "A mais recente: ${problemas.first()}"
     }
 
     /** Partilha ficheiros das capturas (pares nome-base → extensão). */
@@ -362,7 +525,7 @@ class MainActivity : Activity() {
             }
         }
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        startActivity(Intent.createChooser(intent, "Partilhar leitura falhada"))
+        startActivity(Intent.createChooser(intent, "Partilhar captura para estudo"))
     }
 
     // ---------------- peças de interface ----------------
@@ -371,7 +534,7 @@ class MainActivity : Activity() {
         text = t
         textSize = tamanho
         typeface = Typeface.DEFAULT_BOLD
-        setPadding(0, dp(14), 0, dp(6))
+        setPadding(0, dp(20), 0, dp(6))
     }
 
     private fun texto(t: String): TextView = TextView(this).apply {
@@ -380,26 +543,48 @@ class MainActivity : Activity() {
         setPadding(0, dp(2), 0, dp(6))
     }
 
+    /** Cartão de acção: só entra no ecrã quando a condição o exige. */
+    private fun cartao(corFundo: Int): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundColor(corFundo)
+        setPadding(dp(12), dp(12), dp(12), dp(12))
+        visibility = View.GONE
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(0, dp(8), 0, dp(8)) }
+    }
+
+    private fun textoCartao(t: String): TextView = TextView(this).apply {
+        text = t
+        textSize = 16f
+        setPadding(0, dp(2), 0, dp(6))
+    }
+
     private fun rotulo(t: String): TextView = TextView(this).apply {
         text = t
-        textSize = 14f
-        setPadding(0, dp(8), 0, 0)
+        textSize = 15f
+        setPadding(0, dp(10), 0, 0)
     }
 
     private fun campoNumerico(): EditText = EditText(this).apply {
         inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        textSize = 18f
+        textSize = 20f
+        minHeight = dp(56)
+        setPadding(dp(10), 0, dp(10), 0)
         setSingleLine(true)
     }
 
     private fun caixa(t: String): CheckBox = CheckBox(this).apply {
         text = t
-        textSize = 16f
+        textSize = 17f
+        minHeight = dp(48)
     }
 
     private fun botao(t: String, acao: (View) -> Unit): Button = Button(this).apply {
         text = t
         textSize = 16f
+        minHeight = dp(52)
         setOnClickListener(acao)
     }
 

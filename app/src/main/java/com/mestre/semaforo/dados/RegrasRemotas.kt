@@ -105,6 +105,7 @@ object RegrasRemotas {
                 regexParadas = regexDe("regexParadas", base.regexParadas),
                 marcadoresOferta = listaDe("marcadoresOferta", base.marcadoresOferta),
                 palavrasBusca = listaDe("palavrasBusca", base.palavrasBusca),
+                palavrasNavegacao = listaDe("palavrasNavegacao", base.palavrasNavegacao),
                 fracaoRegiaoCartao = j.optDouble("fracaoRegiaoCartao", base.fracaoRegiaoCartao),
                 fracaoTopoExcluida = j.optDouble("fracaoTopoExcluida", base.fracaoTopoExcluida),
                 rsKmMax = j.optDouble("rsKmMax", base.rsKmMax),
