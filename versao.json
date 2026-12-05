@@ -1,0 +1,8 @@
+{
+  "pacote": "com.mestre.semaforo.campo",
+  "versionCode": 11,
+  "versionName": "11.0",
+  "tamanho": 16398554,
+  "sha256": "f331bd0c3812632ae98bf423e290d26ce7e3f48d8f59005254cfb575f52c499c",
+  "notas": "Atualização pelo painel, diagnóstico da leitura e teste visual das ofertas no Android 14 ou superior."
+}
