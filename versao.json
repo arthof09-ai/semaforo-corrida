@@ -1,8 +1,8 @@
 {
   "pacote": "com.mestre.semaforo.campo",
-  "versionCode": 11,
-  "versionName": "11.0",
-  "tamanho": 16398554,
-  "sha256": "f331bd0c3812632ae98bf423e290d26ce7e3f48d8f59005254cfb575f52c499c",
-  "notas": "Atualização pelo painel, diagnóstico da leitura e teste visual das ofertas no Android 14 ou superior."
+  "versionCode": 12,
+  "versionName": "12.0",
+  "tamanho": 16439514,
+  "sha256": "cd06334127e73139ffa46899e23bdaef56e16c436e806173c1fc627847fb33b0",
+  "notas": "Reconhece UberX com Tenho interesse e Electric com aviso de viagem longa. No Android 12, ative uma vez a leitura por imagem no Painel. Estimativas vão para o histórico. Inclui melhorias para cartões da 99."
 }
